@@ -1,0 +1,33 @@
+# M5b: approximate mode on CPU with the smooth mock backend: a test fixture whose scores drift with the prompt edit size; it shows the
+# mechanism, it is NOT a source of paper numbers for savings. Every
+# approximate run is audited (local error rate of the skipped decisions).
+name: m5_approx_mock
+backend: {kind: mock_smooth, temperature: 1.0}
+run:
+  num_ticks: 10
+  seeds: [0, 1]
+workloads:
+  commute:    {params: {grid: 6, routes_per_agent: 4, slots: 2}, sizes: [300, 1000], query: mean_time}
+  opinion:    {params: {graph: small_world, k: 6, p_rewire: 0.1, feed_size: 5}, sizes: [300, 1000], query: mean_stance}
+  memory_m50: {workload: memory, params: {memory_size: 50}, sizes: [300, 1000], query: visits_first_place}
+interventions: {per_run: 3, tick: 3}
+policies:
+  - ucronia
+  - {approx: {alpha: 0.05, variant: tick, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: tick, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.2, variant: tick, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.05, variant: pooled, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: pooled, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.2, variant: pooled, score: margin, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: tick, score: logistic, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: pooled, score: logistic, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: pooled, score: edit, rho: 0.2}}
+  - {approx: {alpha: 0.1, variant: tick, score: random, rho: 0.2}}
+  - {semantic_cache: {theta: 0.8}}
+  - {semantic_cache: {theta: 0.9}}
+  - {semantic_cache: {theta: 0.97}}
+  - {semantic_cache: {theta: 0.99}}
+  - {semantic_cache: {theta: 0.995}}
+  - {semantic_cache: {theta: 0.999}}
+debug: false
+checkpoint_every_tick: false

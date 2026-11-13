@@ -1,0 +1,16 @@
+# REDUCED M6 campaign matrix for the GPU-hour estimate (experiments/estimate.py).
+# Not a run.py config: run.py configs are written per slice once the matrix
+# is approved. 7B model on one V100S, fixed-shape batching.
+# Throughput was benchmarked on commute and opinion only; hello and market
+# borrow a measured workload (throughput_as), chosen by prompt length.
+workloads:
+  hello:   {sizes: [100, 300], throughput_as: opinion}
+  commute: {sizes: [100, 300]}
+  opinion: {sizes: [100, 300]}
+  market:  {sizes: [100, 300], throughput_as: commute}
+num_ticks: 10
+intervention_tick: 3
+policies: [fork, prompt_cache, ucronia]   # full run once per seed is the factual; fork = full after t0
+interventions_per_seed: 3
+seeds: 2
+variance: {workloads: [commute, opinion, market], num_agents: 200, replications: 20}

@@ -1,0 +1,15 @@
+# transformers backend for development (CPU is fine, slow).
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-0.5B-Instruct
+  device: cpu
+  dtype: float32
+  batch_size: 1          # one prompt per forward pass: the only batch-invariant setting
+determinism_check:
+  batch_sizes: [1, 8, 64]
+  num_prompts: 64        # CPU: keep it small
+  shuffles: 3
+  workloads: [hello, commute, opinion]
+  num_agents: 30
+  ticks: 3
+  seed: 0

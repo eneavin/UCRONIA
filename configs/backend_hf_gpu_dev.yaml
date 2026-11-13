@@ -1,0 +1,17 @@
+# GPU dev configuration (V100S): small model, fixed-shape batching, float16 (no bf16 on V100).
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-0.5B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 32
+  fixed_shapes: true
+  pad_multiple: 64
+determinism_check:
+  batch_sizes: [1, 8, 64]
+  num_prompts: 256
+  shuffles: 3
+  workloads: [hello, commute, opinion]
+  num_agents: 100
+  ticks: 3
+  seed: 0

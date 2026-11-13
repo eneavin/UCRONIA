@@ -1,0 +1,20 @@
+# M4 small-scale campaign on CPU with the mock backend (all four experiments).
+name: m4_mock
+backend: {kind: mock, temperature: 0.5}
+run:
+  num_ticks: 10
+  seeds: [0, 1]
+workloads:
+  hello:   {params: {}, sizes: [100, 300, 1000], query: left_share_final}
+  commute: {params: {grid: 6, routes_per_agent: 4, slots: 2}, sizes: [100, 300, 1000], query: mean_time}
+  opinion: {params: {graph: small_world, k: 6, p_rewire: 0.1, feed_size: 5}, sizes: [100, 300, 1000], query: mean_stance}
+  market:  {params: {}, sizes: [100, 300, 1000], query: final_price}
+interventions: {per_run: 3, tick: 3}
+policies: [full, fork, prompt_cache, ucronia]
+variance:
+  workloads: [hello, commute, opinion, market]
+  num_agents: 200
+  replications: 30
+  tick: 3
+debug: false
+checkpoint_every_tick: false   # seconds-long CPU jobs: whole-job resumption is enough

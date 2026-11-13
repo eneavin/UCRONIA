@@ -1,0 +1,17 @@
+# M6 backend: 7B on a V100S, fixed-shape batching 8x64 (best measured throughput, D16/D20); float16.
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-7B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 8
+  fixed_shapes: true
+  pad_multiple: 64
+determinism_check:        # reduced: the kernel-level property was checked in full with the 0.5B model
+  batch_sizes: [1, 64]
+  num_prompts: 128
+  shuffles: 1
+  workloads: [hello, commute, opinion]
+  num_agents: 100
+  ticks: 3
+  seed: 0

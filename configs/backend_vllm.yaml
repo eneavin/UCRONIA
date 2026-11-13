@@ -1,0 +1,12 @@
+# vLLM backend for experiments (needs an NVIDIA GPU with compute capability >= 8.0).
+backend:
+  kind: vllm
+  model: Qwen/Qwen2.5-7B-Instruct      # in vLLM's batch-invariance validated list
+  dtype: bfloat16
+  max_model_len: 4096
+  enable_prefix_caching: true
+  batch_invariant: true                # sets VLLM_BATCH_INVARIANT=1 before import
+determinism_check:
+  batch_sizes: [1, 8, 64]
+  num_prompts: 256
+  shuffles: 3

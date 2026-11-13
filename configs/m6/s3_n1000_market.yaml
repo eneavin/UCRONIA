@@ -1,0 +1,32 @@
+# M6 slice 3: market at N=1000, exact engines.
+# Generated with configs/m6_matrix.yaml; all slices share name m6.
+name: m6
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-7B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 8
+  fixed_shapes: true
+  pad_multiple: 64
+run:
+  num_ticks: 10
+  seeds:
+  - 0
+  - 1
+workloads:
+  market:
+    params: {}
+    query: final_price
+    sizes:
+    - 1000
+interventions:
+  per_run: 3
+  tick: 3
+policies:
+- full
+- fork
+- prompt_cache
+- ucronia
+debug: false
+checkpoint_every_tick: true

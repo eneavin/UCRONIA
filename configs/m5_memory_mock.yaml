@@ -1,0 +1,21 @@
+# M5a: memory workload on CPU with the mock backend. Context cost is swept
+# through memory_size (backstory memories per agent; the stream also grows by
+# 1 + observe items per tick). Entries are aliases of the same simulation.
+name: m5_memory_mock
+backend: {kind: mock, temperature: 0.5}
+run:
+  num_ticks: 10
+  seeds: [0, 1]
+workloads:
+  memory_m10:  {workload: memory, params: {memory_size: 10},  sizes: [100, 300, 1000], query: visits_first_place}
+  memory_m50:  {workload: memory, params: {memory_size: 50},  sizes: [100, 300, 1000], query: visits_first_place}
+  memory_m200: {workload: memory, params: {memory_size: 200}, sizes: [100, 300, 1000], query: visits_first_place}
+interventions: {per_run: 3, tick: 3}
+policies: [full, fork, prompt_cache, ucronia]
+variance:
+  workloads: [memory_m50]
+  num_agents: 200
+  replications: 30
+  tick: 3
+debug: false
+checkpoint_every_tick: false

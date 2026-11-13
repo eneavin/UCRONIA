@@ -1,0 +1,21 @@
+# M4 slice with the dev model on a V100S (all engines, small N).
+name: m4_gpu_dev
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-0.5B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 32
+  fixed_shapes: true
+  pad_multiple: 64
+run:
+  num_ticks: 8
+  seeds: [0]
+workloads:
+  hello:   {params: {}, sizes: [100], query: left_share_final}
+  commute: {params: {grid: 6, routes_per_agent: 4, slots: 2}, sizes: [100], query: mean_time}
+  opinion: {params: {graph: small_world, k: 6, p_rewire: 0.1, feed_size: 5}, sizes: [100], query: mean_stance}
+  market:  {params: {}, sizes: [100], query: final_price}
+interventions: {per_run: 2, tick: 3}
+policies: [full, fork, prompt_cache, ucronia]
+debug: false

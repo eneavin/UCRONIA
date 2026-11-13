@@ -1,0 +1,51 @@
+# Q4 (a): per-candidate labels for approximate mode (experiments/approx_labels.py).
+# Exact ucronia runs at N=1000, 10 interventions per seed (0-2 are the M6 ones);
+# name m6 so the M6 factual runs in $UCRONIA_DATA/m6 are reused.
+name: m6
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-7B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 8
+  fixed_shapes: true
+  pad_multiple: 64
+run:
+  num_ticks: 10
+  seeds:
+  - 0
+  - 1
+workloads:
+  commute:
+    params:
+      grid: 6
+      routes_per_agent: 4
+      slots: 2
+    query: mean_time
+    sizes: &id001
+    - 1000
+  opinion:
+    params:
+      graph: small_world
+      k: 6
+      p_rewire: 0.1
+      feed_size: 5
+    query: mean_stance
+    sizes: *id001
+  market:
+    params: {}
+    query: final_price
+    sizes: *id001
+  memory_m50:
+    workload: memory
+    params:
+      memory_size: 50
+    query: visits_first_place
+    sizes: *id001
+interventions:
+  per_run: 10
+  tick: 3
+policies:
+- ucronia
+debug: false
+checkpoint_every_tick: false
