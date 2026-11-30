@@ -1,7 +1,7 @@
-# M5b: approximate mode on CPU with the smooth mock backend: a test fixture whose scores drift with the prompt edit size; it shows the
+# approximate mode on CPU with the smooth mock backend: a test fixture whose scores drift with the prompt edit size; it shows the
 # mechanism, it is NOT a source of paper numbers for savings. Every
 # approximate run is audited (local error rate of the skipped decisions).
-name: m5_approx_mock
+name: cpu_approx_mock
 backend: {kind: mock_smooth, temperature: 1.0}
 run:
   num_ticks: 10

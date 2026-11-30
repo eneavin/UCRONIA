@@ -1,6 +1,7 @@
-# M6 slice 2: every workload at N=300, exact engines.
-# Generated with configs/m6_matrix.yaml; all slices share name m6.
-name: m6
+# per-candidate labels for approximate mode (experiments/approx_labels.py).
+# Exact ucronia runs at N=1000, 10 interventions per seed (0-2 are those of the main campaign);
+# name main so the main campaign's factual runs in $UCRONIA_DATA/main are reused.
+name: main
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct
@@ -15,18 +16,14 @@ run:
   - 0
   - 1
 workloads:
-  hello:
-    params: {}
-    query: left_share_final
-    sizes: &id001
-    - 300
   commute:
     params:
       grid: 6
       routes_per_agent: 4
       slots: 2
     query: mean_time
-    sizes: *id001
+    sizes: &id001
+    - 1000
   opinion:
     params:
       graph: small_world
@@ -46,12 +43,9 @@ workloads:
     query: visits_first_place
     sizes: *id001
 interventions:
-  per_run: 3
+  per_run: 10
   tick: 3
 policies:
-- full
-- fork
-- prompt_cache
 - ucronia
 debug: false
-checkpoint_every_tick: true
+checkpoint_every_tick: false

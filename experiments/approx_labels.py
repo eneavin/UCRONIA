@@ -11,7 +11,7 @@ Output, one CSV per counterfactual (resumable, keyed like run.py jobs):
 ``<out>/<name>/labels/<key>.csv`` plus ``<key>.json`` (spec, environment,
 metrics). ``approx_offline.py`` reads them.
 
-    python experiments/approx_labels.py --config configs/m6/s7_labels.yaml --out results/m6_labels \
+    python experiments/approx_labels.py --config configs/main/s7_labels.yaml --out results/labels \
         --require-gpu "NVIDIA A30"
 """
 

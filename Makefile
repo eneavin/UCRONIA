@@ -12,4 +12,4 @@ test-fast:
 	$(PY) -m pytest -q -m "not slow"
 
 exp-mock:                   # small-scale campaign with the mock backend (CPU, about 5 minutes)
-	$(PY) experiments/run.py --config configs/m4_mock.yaml
+	$(PY) experiments/run.py --config configs/cpu_mock.yaml

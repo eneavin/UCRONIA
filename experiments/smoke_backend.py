@@ -1,4 +1,4 @@
-"""Smoke run of a workload on a real backend (M2).
+"""Smoke run of a workload on a real backend.
 
 Runs the factual simulation twice in debug mode and checks that the two
 decision logs and final states are identical, then writes one JSON per

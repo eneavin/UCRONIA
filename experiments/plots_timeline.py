@@ -1,6 +1,6 @@
 """Timeline of one real counterfactual: agents x ticks, colored by what ucronia did.
 
-Usage: python experiments/plots_timeline.py --labels results/m6_labels/m6/labels --out figs
+Usage: python experiments/plots_timeline.py --labels results/labels/main/labels --out figs
 
 Source: the label study (approx_labels.py), whose runs are exact ucronia
 counterfactuals that record every decision ucronia scored (with whether

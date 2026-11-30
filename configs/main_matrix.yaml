@@ -1,11 +1,11 @@
-# M6 campaign matrix for the GPU-hour estimate (experiments/estimate.py).
-# Not a run.py config: the slices in configs/m6/ implement it. 7B model on
-# one V100S, fixed-shape batching at batch 8 (D16, best measured
+# main campaign matrix for the GPU-hour estimate (experiments/estimate.py).
+# Not a run.py config: the slices in configs/main/ implement it. 7B model on
+# one V100S, fixed-shape batching at batch 8 (best measured
 # throughput). Throughput was benchmarked on commute and opinion only; other
 # workloads borrow one (throughput_as): market -> commute (prompt length),
 # hello and memory -> opinion (the slower one, conservative).
-# D20 (full matrix) extended after M5 with the memory workload (P1, D21)
-# and approximate mode (P2, D22).
+# (full matrix) extended with the memory workload (P1)
+# and approximate mode (P2).
 workloads:
   hello:       {sizes: [100, 300, 1000], throughput_as: opinion}
   commute:     {sizes: [100, 300, 1000]}

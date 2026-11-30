@@ -11,7 +11,7 @@ from ucronia.types import Key, Row, TableSpec, frozen_row
 
 class DictView:
     """Minimal StateView over plain dicts, for unit tests that must not depend
-    on the (M1) StateStore."""
+    on the StateStore."""
 
     def __init__(self, specs: Sequence[TableSpec], rows: Mapping[str, Sequence[Mapping]]) -> None:
         self._specs = {s.name: s for s in specs}

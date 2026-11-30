@@ -1,0 +1,64 @@
+# V100S variant of s9_trajectory.yaml.
+# Check slice 9: whole-trajectory differential check at
+# N=300. For each workload, 2 seeds x 10 interventions (the first 3 are those of the
+# main campaign), full re-run vs ucronia with per-tick digests (decision records by field,
+# transition writes, whole state); the full re-run also re-checks backend
+# determinism (decisions with unchanged prompts, scored in new batch
+# compositions). ucronia runs with prompt verification and a 5% reuse audit.
+# Fallback on the V100S: factual runs are recomputed (not mixed with the main campaign's A30 runs).
+name: checks_v100
+interventions_first: true   # deadline: a run stopped early still covers every workload
+trace: true
+reuse_audit: 0.05
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-7B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 8
+  fixed_shapes: true
+  pad_multiple: 64
+run:
+  num_ticks: 10
+  seeds:
+  - 0
+  - 1
+workloads:
+  hello:
+    params: {}
+    query: left_share_final
+    sizes: &id001
+    - 300
+  commute:
+    params:
+      grid: 6
+      routes_per_agent: 4
+      slots: 2
+    query: mean_time
+    sizes: *id001
+  opinion:
+    params:
+      graph: small_world
+      k: 6
+      p_rewire: 0.1
+      feed_size: 5
+    query: mean_stance
+    sizes: *id001
+  market:
+    params: {}
+    query: final_price
+    sizes: *id001
+  memory_m50:
+    workload: memory
+    params:
+      memory_size: 50
+    query: visits_first_place
+    sizes: *id001
+interventions:
+  per_run: 10
+  tick: 3
+policies:
+- full
+- ucronia
+debug: false
+checkpoint_every_tick: true

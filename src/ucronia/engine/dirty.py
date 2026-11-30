@@ -80,3 +80,70 @@ def advance(
         for r in candidates
         if not same_value(cf_view.get(r.table, r.key), factual_view.get(r.table, r.key))
     }
+
+
+class IncrementalDirty:
+    """The dirty set maintained in time proportional to the changes of a tick.
+
+    A key outside ``changed`` (the keys written by either run or by an
+    intervention since the last update) has the same value as before in both
+    runs, so its membership in D cannot change. Hence
+
+        D_{t+1} = (D_t \\ changed) ∪ { k in changed : cf_{t+1}[k] != fact_{t+1}[k] }
+
+    and an update costs O(|changed|), independent of |D_t|. Equivalent to
+    ``advance`` (tested). The point and partition indexes used by the
+    read-set test are maintained with the set: a partition is dirty while it
+    holds at least one dirty key (reference counts).
+    """
+
+    __slots__ = ("refs", "_specs", "_parts")
+
+    def __init__(self, specs: Mapping[str, TableSpec]) -> None:
+        self.refs: set[TupleRef] = set()
+        self._specs = specs
+        self._parts: dict[tuple[str, object], int] = {}
+
+    def __len__(self) -> int:
+        return len(self.refs)
+
+    def __bool__(self) -> bool:
+        return bool(self.refs)
+
+    def _part_keys(self, r: TupleRef):
+        return ((r.table, None), (r.table, self._specs[r.table].partition_of(r.key)))
+
+    def update(self, changed: Iterable[TupleRef], cf_view: StateView, factual_view: StateView) -> int:
+        """Apply one maintenance step; returns the number of keys compared."""
+        n = 0
+        for r in changed:
+            n += 1
+            differs = not same_value(cf_view.get(r.table, r.key), factual_view.get(r.table, r.key))
+            if differs and r not in self.refs:
+                self.refs.add(r)
+                for p in self._part_keys(r):
+                    self._parts[p] = self._parts.get(p, 0) + 1
+            elif not differs and r in self.refs:
+                self.refs.discard(r)
+                for p in self._part_keys(r):
+                    c = self._parts[p] - 1
+                    if c:
+                        self._parts[p] = c
+                    else:
+                        del self._parts[p]
+        return n
+
+    def dirty_partitions(self) -> set[tuple[str, object]]:
+        """``(table, partition)`` pairs holding a dirty key, plus ``(table, None)``
+        for every table with one (a whole-table scan)."""
+        return set(self._parts)
+
+    def hits(self, entry: ReadEntry) -> bool:
+        if isinstance(entry, PointRead):
+            return TupleRef(entry.table, entry.key) in self.refs
+        if isinstance(entry, PartitionRead):
+            return (entry.table, entry.partition) in self._parts
+        raise TypeError(entry)
+
+    def intersects(self, read_set: Iterable[ReadEntry]) -> bool:
+        return any(self.hits(e) for e in read_set)

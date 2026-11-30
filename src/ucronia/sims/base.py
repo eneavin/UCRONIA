@@ -6,7 +6,7 @@ transition. All dynamic information lives in the state store. A workload
 object must not be mutated during a run (debug mode checks this by hashing
 the object before and after each tick).
 
-Execution model (synchronous ticks): at tick ``t`` every
+Execution model: at tick ``t`` every
 agent decides on the state as of the start of ``t``; decisions of the same
 tick do not see each other; ``transition`` then maps all decisions of ``t``
 to the writes that produce state ``t + 1``.

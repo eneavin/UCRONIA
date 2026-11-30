@@ -1,6 +1,6 @@
-# M6 slice 6: variance (P3); run with --only variance.
-# Generated with configs/m6_matrix.yaml; all slices share name m6.
-name: m6
+# Main campaign, slice 1: every workload at N=100, exact engines.
+# Generated with configs/main_matrix.yaml; all slices share name main.
+name: main
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct
@@ -15,14 +15,18 @@ run:
   - 0
   - 1
 workloads:
+  hello:
+    params: {}
+    query: left_share_final
+    sizes: &id001
+    - 100
   commute:
     params:
       grid: 6
       routes_per_agent: 4
       slots: 2
     query: mean_time
-    sizes: &id001
-    - 200
+    sizes: *id001
   opinion:
     params:
       graph: small_world
@@ -35,18 +39,19 @@ workloads:
     params: {}
     query: final_price
     sizes: *id001
+  memory_m50:
+    workload: memory
+    params:
+      memory_size: 50
+    query: visits_first_place
+    sizes: *id001
 interventions:
   per_run: 3
   tick: 3
 policies:
+- full
+- fork
+- prompt_cache
 - ucronia
 debug: false
 checkpoint_every_tick: true
-variance:
-  workloads:
-  - commute
-  - opinion
-  - market
-  num_agents: 200
-  replications: 30
-  tick: 3

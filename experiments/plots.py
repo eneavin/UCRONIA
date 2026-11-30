@@ -1,6 +1,6 @@
 """Figures from the CSVs written by experiments/run.py.
 
-Usage: python experiments/plots.py --results results/m4_mock --out results/m4_mock/plots
+Usage: python experiments/plots.py --results results/cpu_mock --out results/cpu_mock/plots
 
 Reads runs.csv, curves.csv and variance.csv of one campaign and writes one
 PDF (for the paper) and one PNG (for review) per figure. Nothing is computed

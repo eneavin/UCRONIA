@@ -1,4 +1,4 @@
-# REDUCED M6 campaign matrix for the GPU-hour estimate (experiments/estimate.py).
+# REDUCED main campaign matrix for the GPU-hour estimate (experiments/estimate.py).
 # Not a run.py config: run.py configs are written per slice once the matrix
 # is approved. 7B model on one V100S, fixed-shape batching.
 # Throughput was benchmarked on commute and opinion only; hello and market

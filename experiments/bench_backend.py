@@ -1,4 +1,4 @@
-"""Backend throughput vs forward batch size (M4: GPU-hour estimate for M6).
+"""Backend throughput vs forward batch size (GPU-hour estimate).
 
 Usage: python experiments/bench_backend.py --config configs/backend_hf_gpu.yaml \
            --batch-sizes 8,16,32,64 [--num-prompts 512] [--out results/gpu_v100]

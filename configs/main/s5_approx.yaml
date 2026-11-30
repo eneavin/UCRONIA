@@ -1,6 +1,6 @@
-# M6 slice 5: approximate mode at N=1000 (audited), reference ucronia shared with slice 3.
-# Generated with configs/m6_matrix.yaml; all slices share name m6.
-name: m6
+# Main campaign, slice 5: approximate mode at N=1000 (audited), reference ucronia shared with slice 3.
+# Generated with configs/main_matrix.yaml; all slices share name main.
+name: main
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct

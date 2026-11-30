@@ -1,7 +1,8 @@
-# Q4 (a): per-candidate labels for approximate mode (experiments/approx_labels.py).
-# Exact ucronia runs at N=1000, 10 interventions per seed (0-2 are the M6 ones);
-# name m6 so the M6 factual runs in $UCRONIA_DATA/m6 are reused.
-name: m6
+# Check slice 10: variance (P3) for two more interventions
+# per workload (the main campaign used intervention_seed 0); same replications, seeds and N.
+# Run with --only variance. Factual runs are those of the main campaign.
+name: checks
+factual_from: main
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct
@@ -23,7 +24,7 @@ workloads:
       slots: 2
     query: mean_time
     sizes: &id001
-    - 1000
+    - 200
   opinion:
     params:
       graph: small_world
@@ -36,16 +37,19 @@ workloads:
     params: {}
     query: final_price
     sizes: *id001
-  memory_m50:
-    workload: memory
-    params:
-      memory_size: 50
-    query: visits_first_place
-    sizes: *id001
 interventions:
-  per_run: 10
+  per_run: 3
   tick: 3
 policies:
 - ucronia
 debug: false
-checkpoint_every_tick: false
+checkpoint_every_tick: true
+variance:
+  workloads:
+  - commute
+  - opinion
+  - market
+  num_agents: 200
+  replications: 30
+  tick: 3
+  intervention_seeds: [1, 2]

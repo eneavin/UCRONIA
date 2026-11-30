@@ -26,7 +26,7 @@ src/ucronia/   core: state store, decisions, noise, reader, log, queries
   sims/        workloads: hello, commute, opinion, market, memory
   backends/    mock, transformers (hf), vllm, ollama
 experiments/   campaign runner (run.py), determinism check, plots
-configs/       campaign and backend configurations (configs/m6/: the GPU campaign)
+configs/       campaign and backend configurations (configs/main/: the GPU campaign)
 scripts/gpu/   environment setup and detached runs on a GPU machine
 tests/
 ```
@@ -41,7 +41,7 @@ pip install -r requirements-lock.txt && pip install -e ".[dev]"
 make test-fast
 ```
 
-`tests/test_milestones.py::test_counterfactual_equivalence` checks the
+`tests/test_invariants.py::test_counterfactual_equivalence` checks the
 exactness theorem on every workload and policy over random interventions:
 the decision log and final state of `fork`, `prompt_cache` and `ucronia`
 are bit-identical to a full counterfactual re-run with the same seed.
@@ -52,12 +52,12 @@ Small scale on CPU, with a deterministic mock backend in place of the LLM
 (4 workloads, N up to 1,000, 4 policies, plus the variance experiment):
 
 ```
-python experiments/run.py --config configs/m4_mock.yaml --out results --data data
+python experiments/run.py --config configs/cpu_mock.yaml --out results --data data
 ```
 
-Results go to `results/m4_mock/{runs,curves,variance}.csv`; every column
+Results go to `results/cpu_mock/{runs,curves,variance}.csv`; every column
 except wall-clock times is a deterministic function of the configuration.
-`python experiments/plots.py --results results/m4_mock --out figs` draws
+`python experiments/plots.py --results results/cpu_mock --out figs` draws
 the figures.
 
 GPU campaign of the paper: `Qwen/Qwen2.5-7B-Instruct` (revision
@@ -68,14 +68,20 @@ one NVIDIA A30 (18.6 GPU-hours).
 
 ```
 pip install -e ".[dev,hf]"
-scripts/gpu/run_bg.sh m6 scripts/gpu/m6.sh     # detached; log in logs/m6.log
+scripts/gpu/run_bg.sh main scripts/gpu/main.sh     # detached; log in logs/main.log
 ```
 
-`m6.sh` first checks that scores are bit-identical across batch sizes and
+`main.sh` first checks that scores are bit-identical across batch sizes and
 orders (`experiments/check_determinism.py`) and stops otherwise, then runs
-the slices in `configs/m6/`. Jobs are keyed by a hash of their
+the slices in `configs/main/`. Jobs are keyed by a hash of their
 configuration and checkpoint every tick: after an interruption, run the
-same command again.
+same command again. `scripts/gpu/checks.sh` runs the additional checks
+(`configs/checks/`): an extended determinism check with adversarial prompts and
+a whole-trajectory comparison of `ucronia` against the full re-run, with
+per-tick digests of decisions, writes and state (`trajectory.csv`).
+
+The full proof of the exactness theorem is in `extended.pdf`, the extended
+version of the paper.
 
 ## Authors and license
 

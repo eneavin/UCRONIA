@@ -1,5 +1,5 @@
-# M4 slice with the dev model on a V100S (all engines, small N).
-name: m4_gpu_dev
+# Slice with the dev model on a V100S (all engines, small N).
+name: gpu_dev
 backend:
   kind: hf
   model: Qwen/Qwen2.5-0.5B-Instruct

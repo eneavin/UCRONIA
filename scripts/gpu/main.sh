@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# M6 campaign on the pod, in priority order.
+# main campaign on the pod, in priority order.
 # Resumable: after an interruption run the same command again; finished jobs
 # are skipped (results keyed by config hash, per-tick checkpoints).
-#   scripts/gpu/run_bg.sh m6 scripts/gpu/m6.sh
+#   scripts/gpu/run_bg.sh main scripts/gpu/main.sh
 # Step 0 checks determinism of the 8x64 shape first and stops the campaign if
 # scores are not bit-identical.
 set -euo pipefail
@@ -21,8 +21,8 @@ PY
 for s in s1_n100 s2_n300 s3_n1000_commute s3_n1000_opinion s3_n1000_market s3_n1000_hello \
          s3_n1000_memory_m50 s5_approx s4_memory_sweep; do
   echo "=== slice $s $(date -Is)"
-  python experiments/run.py --config "configs/m6/$s.yaml" --only cf
+  python experiments/run.py --config "configs/main/$s.yaml" --only cf
 done
 echo "=== slice s6_variance $(date -Is)"
-python experiments/run.py --config configs/m6/s6_variance.yaml --only variance
-echo "=== M6 done $(date -Is)"
+python experiments/run.py --config configs/main/s6_variance.yaml --only variance
+echo "=== main campaign done $(date -Is)"

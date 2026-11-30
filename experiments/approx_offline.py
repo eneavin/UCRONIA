@@ -7,7 +7,7 @@ per workload:
    candidates with the highest margins (top 10/25/50/75/100%).
 2. *Bound*: how many calls would the per-tick bound skip, and with what
    realized error, when calibration is per counterfactual (``batch = 1``,
-   as in M6) or pooled over a batch of counterfactuals run in lockstep
+   as in the main campaign) or pooled over a batch of counterfactuals run in lockstep
    (``batch = K``, option (a)): at each tick the population is the union of
    the batch's eligible candidates, sampled with probability rho
    independently per (counterfactual, decision), and the threshold is
@@ -15,11 +15,11 @@ per workload:
 
 Labels come from exact runs, so the simulation ignores how a skip changes
 later candidates: it is a first-order estimate, not a measurement of an
-approximate run. With ``batch = 1`` and the M6 calibration seed it applies
-exactly the M6 sampling and threshold rule to the first tick (later ticks
+approximate run. With ``batch = 1`` and the main campaign's calibration seed it applies
+exactly the main campaign's sampling and threshold rule to the first tick (later ticks
 match too as long as nothing is skipped).
 
-    python experiments/approx_offline.py --labels results/m6_labels/m6/labels --out results/m6_labels/m6
+    python experiments/approx_offline.py --labels results/labels/main/labels --out results/labels/main
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def simulate(cfs, batch: int, alpha: float, delta: float, rho: float, num_ticks:
                 cands.append(Candidate(i, key, None, "", None, bool(r["forced"]), margin=r["margin"]))
                 if r["forced"]:
                     continue
-                # batch = 1: the M6 stream; batch > 1: one independent stream per counterfactual
+                # batch = 1: the main campaign's stream; batch > 1: one independent stream per counterfactual
                 seed = calib_seed if batch == 1 else calib_seed * 1_000_003 + b0 + j + 1
                 if noise.keyed_uniform("calib", seed, r["agent"], r["tick"], r["slot"]) < rho:
                     sample.add(i)

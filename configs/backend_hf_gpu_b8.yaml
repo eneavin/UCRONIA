@@ -1,4 +1,4 @@
-# M6 backend: 7B on a V100S, fixed-shape batching 8x64 (best measured throughput, D16/D20); float16.
+# Main campaign backend: 7B on a V100S, fixed-shape batching 8x64 (best measured throughput); float16.
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct

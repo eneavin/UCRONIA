@@ -21,6 +21,13 @@ Batch size b means: requests are submitted in chunks of b, and a backend
 with a ``batch_size`` attribute (hf, ordinary batching) also runs each chunk
 as one forward pass. With ``fixed_shapes`` the backend's own forward shape
 is kept, and the check measures invariance to batch composition and order.
+
+Adversarial prompts (``adversarial: {count: k, max_filler: m}``): k
+real prompts are lengthened by 0..m filler paragraphs, so that the set
+spans many padded-length buckets (the fixed-shape backend pads to a
+multiple of ``pad_multiple``) and prompts of very different lengths share
+a forward pass. The output reports the coverage actually reached: prompt
+lengths in tokens, padded-length buckets, option counts.
 """
 
 from __future__ import annotations
@@ -74,6 +81,20 @@ def collect_prompts(chk: dict) -> list[tuple[str, ScoringRequest]]:
     return out
 
 
+FILLER = ("Background note: this paragraph is context only and does not change the question. "
+          "The simulation continues as before and the options below are the same. ")
+
+
+def adversarial(items: list[tuple[str, ScoringRequest]], adv: dict, seed: int) -> list[tuple[str, ScoringRequest]]:
+    rng = random.Random(seed)
+    picks = [items[rng.randrange(len(items))] for _ in range(adv.get("count", 0))]
+    out = []
+    for i, (name, r) in enumerate(picks):
+        k = i % (adv.get("max_filler", 8) + 1)
+        out.append((f"{name}+filler{k}", ScoringRequest(FILLER * k + r.prompt, r.labels)))
+    return out
+
+
 def score_config(backend, reqs: list[ScoringRequest], bs: int, order: list[int]) -> tuple[list, float]:
     if hasattr(backend, "batch_size") and not getattr(backend, "fixed_shapes", False):
         backend.batch_size = bs  # ordinary batching: chunk = one forward pass
@@ -117,6 +138,7 @@ def main() -> None:
 
     t_start = time.perf_counter()
     items = collect_prompts(chk)
+    items += adversarial(items, chk.get("adversarial", {}), chk.get("seed", 0))
     reqs = [r for _, r in items]
     backend = make_backend(cfg["backend"])
     env = environment(backend)  # recorded before scoring: commit and dirty flag of the code that runs
@@ -140,6 +162,14 @@ def main() -> None:
                          "seconds": dt, **compare(ref, got, ref_dec, reqs)})
             print(runs[-1], flush=True)
 
+    pad = cfg["backend"].get("pad_multiple") or 1
+    tokens = [x.prompt_tokens for x in ref]
+    coverage = {
+        "prompt_tokens_min": min(tokens), "prompt_tokens_max": max(tokens),
+        "padded_length_buckets": len({-(-t // pad) for t in tokens}),
+        "option_counts": sorted({len(r.labels) for r in reqs}),
+        "chunk_sizes": chk.get("batch_sizes", [1, 8, 64]), "orders_per_size": chk.get("shuffles", 3) + 1,
+    }
     summary = {
         "max_abs_delta_logprob": max(r["max_abs_delta_logprob"] for r in runs),
         "min_decision_agreement": min(r["decision_agreement"] for r in runs),
@@ -147,8 +177,8 @@ def main() -> None:
     }
     out = {
         "config": cfg, "config_hash": config_hash, "environment": env,
-        "num_prompts": len(reqs), "prompts_per_workload": {n: sum(1 for m, _ in items if m == n) for n, _ in items},
-        "reference_seconds": ref_dt, "runs": runs, "summary": summary,
+        "num_prompts": len(reqs), "prompts_per_workload": {n: sum(1 for m, _ in items if m == n) for n in dict.fromkeys(m for m, _ in items)},
+        "reference_seconds": ref_dt, "runs": runs, "coverage": coverage, "summary": summary,
         "duration_seconds": time.perf_counter() - t_start,
     }
     kind = cfg["backend"]["kind"]

@@ -1,6 +1,6 @@
 """Experiment driver: resumable and idempotent.
 
-Usage: python experiments/run.py --config configs/m4_mock.yaml [--only cf,variance] [--dry-run]
+Usage: python experiments/run.py --config configs/cpu_mock.yaml [--only cf,variance] [--dry-run]
 
 Experiments
 -----------
@@ -74,12 +74,36 @@ def key_of(obj) -> str:
     return canonical.hexdigest(obj, size=8)
 
 
+TRACE_FIELDS = ("keys", "prompt_hash", "options", "logprobs", "choice", "writes", "state")
+
+
+def rescore_check(fact, res, t0: int) -> dict:
+    """Backend determinism at campaign scale: the full re-run scores every
+    decision from t0 on in batches whose composition differs from the
+    factual run's. Every decision whose prompt is unchanged (same hash) must
+    get bit-identical log-probabilities."""
+    same = lp = ch = 0
+    for r in res.log:
+        if r.key.tick < t0:
+            continue
+        f = fact.log.get(r.key)
+        if f is not None and f.prompt_hash == r.prompt_hash and tuple(f.option_ids) == tuple(r.option_ids):
+            same += 1
+            lp += tuple(f.logprobs) != tuple(r.logprobs)
+            ch += f.choice != r.choice
+    return {"same_prompt": same, "logprob_mismatch": lp, "choice_mismatch": ch}
+
+
 class Runner:
     def __init__(self, cfg: dict, out: pathlib.Path, data: pathlib.Path, dry_run: bool = False) -> None:
         self.cfg = cfg
         self.name = cfg["name"]
         self.out = out / self.name
         self.data = data / self.name
+        # factual runs may be shared with an earlier campaign (same backend, workloads, ticks)
+        self.factual_data = data / cfg.get("factual_from", self.name)
+        self.trace = bool(cfg.get("trace", False))
+        self.reuse_audit = float(cfg.get("reuse_audit", 0.0))
         self.dry_run = dry_run
         self.debug = bool(cfg.get("debug", False))
         self.checkpoints = bool(cfg.get("checkpoint_every_tick", True))
@@ -129,7 +153,7 @@ class Runner:
         fkey = key_of(("factual", self.cfg["backend"], workload, params, seed, self.ticks))
         if fkey in self._factual_cache:
             return self._factual_cache[fkey], fkey
-        path = self.data / "factual" / f"{fkey}.pkl"
+        path = self.factual_data / "factual" / f"{fkey}.pkl"
         if path.exists():
             res = persist.load(path)
         else:
@@ -143,6 +167,14 @@ class Runner:
     # ---- cf jobs (experiments 1–3) --------------------------------------------
 
     def cf_jobs(self) -> Iterator[tuple[str, dict]]:
+        jobs = list(self._cf_jobs())
+        if self.cfg.get("interventions_first"):
+            # intervention index outermost: a run stopped early has covered every
+            # workload and seed for the first interventions (keys are unchanged)
+            jobs.sort(key=lambda kj: (kj[1]["intervention"], kj[1]["seed"]))
+        return iter(jobs)
+
+    def _cf_jobs(self) -> Iterator[tuple[str, dict]]:
         iv_cfg = self.cfg["interventions"]
         for workload, wcfg in self.cfg["workloads"].items():
             for n in wcfg.get("sizes", [wcfg.get("params", {}).get("num_agents", 50)]):
@@ -171,7 +203,8 @@ class Runner:
         if pp is None:
             pol = POLICIES[spec["policy"]]()
             res = execute(w, self.backend, fact.config, pol, [iv], fact if pol.needs_factual else None,
-                          debug=self.debug, checkpoint=self.ckpt(key_of(("cf", fkey, spec))))
+                          debug=self.debug, checkpoint=self.ckpt(key_of(("cf", fkey, spec))), trace=self.trace,
+                          reuse_audit=self.reuse_audit if pol.reuse_hash or pol.reuse_clean else 0.0)
         else:
             pol = {"approx": ApproxPolicy, "semantic_cache": SemanticCachePolicy}[spec["policy"]](**pp)
             res = execute(w, self.backend, fact.config, pol, [iv], fact, exact=False, audit=True,
@@ -187,6 +220,8 @@ class Runner:
             "q_fact": run_sql(fact, w.queries()[q])[0][0] if q else None,
             "q_cf": run_sql(res, w.queries()[q])[0][0] if q else None,
             "equal_to_factual_log": res.log.semantic_equal(fact.log),
+            **({"trace": res.trace} if self.trace else {}),
+            **({"rescore": rescore_check(fact, res, spec["tick"])} if self.trace and spec["policy"] == "full" else {}),
         }
 
     # ---- variance jobs (experiment 4) ------------------------------------------
@@ -195,17 +230,18 @@ class Runner:
         v = self.cfg.get("variance")
         if not v:
             return
+        seeds = v.get("intervention_seeds", [v.get("intervention_seed", 0)])
         for workload in v["workloads"]:
             wcfg = self.cfg["workloads"][workload]
-            for r in range(v["replications"]):
-                for mode in ("coupled", "independent"):
-                    seed = v.get("seed_base", 1000) + r
-                    params = {**wcfg.get("params", {}), "num_agents": v["num_agents"], "seed": v.get("workload_seed", 0)}
-                    spec = {"kind": "variance", "workload": workload, "num_agents": v["num_agents"], "replication": r,
-                            "mode": mode, "run_seed": seed, "params": params, "tick": v["tick"],
-                            "intervention_seed": v.get("intervention_seed", 0), "query": wcfg["query"],
-                            **self.sim(workload)}
-                    yield key_of((self.cfg["backend"], self.ticks, spec)), spec
+            for iv_seed in seeds:
+                for r in range(v["replications"]):
+                    for mode in ("coupled", "independent"):
+                        seed = v.get("seed_base", 1000) + r
+                        params = {**wcfg.get("params", {}), "num_agents": v["num_agents"], "seed": v.get("workload_seed", 0)}
+                        spec = {"kind": "variance", "workload": workload, "num_agents": v["num_agents"], "replication": r,
+                                "mode": mode, "run_seed": seed, "params": params, "tick": v["tick"],
+                                "intervention_seed": iv_seed, "query": wcfg["query"], **self.sim(workload)}
+                        yield key_of((self.cfg["backend"], self.ticks, spec)), spec
 
     def run_variance(self, spec: dict) -> dict:
         """Effect of one fixed intervention on Q. The workload (initial state)
@@ -229,6 +265,43 @@ class Runner:
 
     # ---- aggregation -----------------------------------------------------------
 
+    @staticmethod
+    def trajectories(jobs: list[dict]) -> list[dict]:
+        """Differential check of whole trajectories (config ``trace: true``):
+        for every counterfactual and every exact policy, the ticks whose
+        digest differs from the full re-run's, per category. One row per
+        (counterfactual, policy); the full re-run's row carries the backend
+        determinism check (``rescore_check``)."""
+        by_cf: dict[tuple, dict[str, dict]] = {}
+        for j in jobs:
+            s, r = j["spec"], j["result"]
+            if s["kind"] != "cf" or "trace" not in r or "policy_params" in s:
+                continue
+            cf = (s["workload"], s["num_agents"], s["seed"], s["intervention"])
+            by_cf.setdefault(cf, {})[s["policy"]] = r
+        rows = []
+        for cf, pols in sorted(by_cf.items()):
+            ref = pols.get("full")
+            for pol, r in sorted(pols.items()):
+                row = {"workload": cf[0], "num_agents": cf[1], "seed": cf[2], "intervention": cf[3], "policy": pol}
+                if pol != "full" and ref is not None:
+                    ticks = sorted(set(r["trace"]) & set(ref["trace"]), key=int)
+                    row["ticks_compared"] = len(ticks)
+                    for f in TRACE_FIELDS:
+                        row[f"mismatch_{f}"] = sum(r["trace"][t][f] != ref["trace"][t][f] for t in ticks)
+                    row["decisions_compared"] = r["metrics"]["decisions_total"]
+                for k in ("reuse_audited", "reuse_audit_prompt_mismatch", "reuse_audit_score_mismatch",
+                          "hash_collisions", "verify_prepare_calls"):
+                    row[k] = r["metrics"].get(k, 0)
+                rs = r.get("rescore", {})
+                row["rescored_same_prompt"] = rs.get("same_prompt", "")
+                row["rescore_logprob_mismatch"] = rs.get("logprob_mismatch", "")
+                row["rescore_choice_mismatch"] = rs.get("choice_mismatch", "")
+                rows.append(row)
+        # one header for all rows
+        cols = list(dict.fromkeys(k for row in rows for k in row))
+        return [{c: row.get(c, "") for c in cols} for row in rows]
+
     def aggregate(self) -> None:
         jobs = [json.loads(p.read_text()) for p in sorted((self.out / "jobs").glob("*.json"))]
         runs, curves, var = [], [], []
@@ -249,9 +322,11 @@ class Runner:
                                        "dirty": r["dirty_per_tick"].get(t, r["dirty_per_tick"].get(str(t), 0)),
                                        "recomputed_agents": r["recomputed_per_tick"].get(t, r["recomputed_per_tick"].get(str(t), 0))})
             elif s["kind"] == "variance":
-                var.append({"workload": s["workload"], "num_agents": s["num_agents"], "replication": s["replication"],
+                var.append({"workload": s["workload"], "num_agents": s["num_agents"],
+                            "intervention_seed": s["intervention_seed"], "replication": s["replication"],
                             "mode": s["mode"], "label": r["label"], "q_fact": r["q_fact"], "q_cf": r["q_cf"],
                             "effect": r["effect"], "computed": r["metrics"]["computed"]})
+        traj = self.trajectories(jobs)
         # Sanity check of the invariant on the campaign itself: all policies give the same answer.
         answers: dict[tuple, set] = {}
         for row in runs:
@@ -261,7 +336,7 @@ class Runner:
         bad = [k for k, v in answers.items() if len(v) > 1]
         if bad:
             raise SystemExit(f"policies disagree on the counterfactual answer for {bad[:5]}")
-        for name, rows in (("runs.csv", runs), ("curves.csv", curves), ("variance.csv", var)):
+        for name, rows in (("runs.csv", runs), ("curves.csv", curves), ("variance.csv", var), ("trajectory.csv", traj)):
             if not rows:
                 continue
             path = self.out / name
@@ -281,10 +356,14 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--data", default=os.environ.get("UCRONIA_DATA", str(pathlib.Path.home() / "ucronia_data")))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--aggregate-only", action="store_true", help="rebuild the CSVs from the job files present, run nothing")
     args = ap.parse_args()
     cfg = yaml.safe_load(pathlib.Path(args.config).read_text())
     only = set(args.only.split(","))
-    runner = Runner(cfg, pathlib.Path(args.out), pathlib.Path(args.data), args.dry_run)
+    runner = Runner(cfg, pathlib.Path(args.out), pathlib.Path(args.data), args.dry_run or args.aggregate_only)
+    if args.aggregate_only:
+        runner.aggregate()
+        return
     if only & CF_EXPERIMENTS:
         for key, spec in runner.cf_jobs():
             runner.run_job(key, spec, lambda spec=spec: runner.run_cf(spec))

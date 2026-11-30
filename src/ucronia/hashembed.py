@@ -1,7 +1,6 @@
 """Signed feature hashing of text into integer vectors.
 
-Deterministic on every platform, no model. Used by the ``memory`` workload
-(memory embeddings) and by the semantic-caching baseline of
+Deterministic on every platform, no model. Used by the ``memory`` workload and by the semantic-caching baseline of
 approximate mode.
 """
 

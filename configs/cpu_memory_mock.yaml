@@ -1,7 +1,7 @@
-# M5a: memory workload on CPU with the mock backend. Context cost is swept
+# memory workload on CPU with the mock backend. Context cost is swept
 # through memory_size (backstory memories per agent; the stream also grows by
 # 1 + observe items per tick). Entries are aliases of the same simulation.
-name: m5_memory_mock
+name: cpu_memory_mock
 backend: {kind: mock, temperature: 0.5}
 run:
   num_ticks: 10

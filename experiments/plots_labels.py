@@ -1,6 +1,6 @@
-"""Figure from the approximate-mode label study (results/m6_labels).
+"""Figure from the approximate-mode label study (results/labels).
 
-Usage: python experiments/plots_labels.py --labels results/m6_labels/m6/labels --out figs
+Usage: python experiments/plots_labels.py --labels results/labels/main/labels --out figs
 
 For each workload, eligible candidates (not forced) are sorted by factual
 Gumbel margin, highest first. The figure plots the flip rate among the

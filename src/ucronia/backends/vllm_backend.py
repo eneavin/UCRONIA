@@ -1,4 +1,4 @@
-"""vLLM backend for experiments. Implemented in M2.
+"""vLLM backend for experiments.
 
 * Set ``VLLM_BATCH_INVARIANT=1`` *before* importing vllm; requires NVIDIA
   compute capability >= 8.0 (A30/A100/L40S/H100/RTX 30xx-40xx; not V100/T4).
@@ -32,4 +32,4 @@ class VLLMBackend(ScoringBackend):
         return f"vllm({self.model_name},{self.dtype},batch-invariant,next-token-labels)"
 
     def score(self, requests: Sequence[ScoringRequest]) -> list[ScoringResult]:
-        raise NotImplementedError("M2")
+        raise NotImplementedError("vLLM backend: not implemented")

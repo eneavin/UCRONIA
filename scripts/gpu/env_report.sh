@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Server: print the facts the M0 environment report needs.
+# Server: print the facts the environment report needs.
 set -u
 section() { printf '\n== %s ==\n' "$1"; }
 section "host";   hostname; uname -a; cat /etc/os-release 2>/dev/null | head -4

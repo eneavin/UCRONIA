@@ -1,5 +1,4 @@
-"""Executable specification of the milestones. Each test is skipped until its
-milestone; remove the skip when implementing and make it pass."""
+"""Executable specification of the system's invariants."""
 
 import random
 

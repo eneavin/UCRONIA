@@ -1,7 +1,7 @@
 """GPU-hour estimate for a campaign matrix, from measured throughput.
 
 Usage: python experiments/estimate.py --bench results/gpu_v100/bench_hf.json \
-           --slice results/m4_gpu_dev/runs.csv --matrix configs/m6_matrix.yaml
+           --slice results/gpu_dev/runs.csv --matrix configs/main_matrix.yaml
 
 Inputs, all measured:
 * ``--bench``: prompts/s per workload and forward batch size (bench_backend.py);

@@ -1,4 +1,4 @@
-"""The tick loop shared by all engines. Implemented in M1 (factual / full) and M3 (counterfactual).
+"""The tick loop shared by all engines.
 
 Algorithm (one run)
 -------------------
@@ -84,7 +84,7 @@ from ..types import (
     Write,
 )
 from . import approx
-from .dirty import DirtySet, advance
+from .dirty import IncrementalDirty
 from .policies import Policy
 
 
@@ -100,6 +100,7 @@ class RunResult:
     log: DecisionLog
     metrics: RunMetrics = field(default_factory=RunMetrics)
     interventions: tuple[Intervention, ...] = ()
+    trace: dict[int, dict[str, str]] = field(default_factory=dict)  # per-tick digests (execute(trace=True))
 
 
 def execute(
@@ -114,6 +115,9 @@ def execute(
     debug: bool = False,
     checkpoint: str | None = None,
     audit: bool = False,
+    verify_prompts: bool = True,
+    reuse_audit: float = 0.0,
+    trace: bool = False,
 ) -> RunResult:
     """Run one simulation. With ``checkpoint`` (a file path), the loop state
     is saved atomically after every tick and an interrupted run with the same
@@ -121,10 +125,21 @@ def execute(
     run completes. Resuming gives the same result as an uninterrupted run
     (every tick is a deterministic function of the saved state).
 
-    Approximate policies (``policy.approx``, engine/approx.py, D22) need
+    Approximate policies (``policy.approx``, engine/approx.py) need
     ``exact=False``. With ``audit=True`` every skipped decision is also scored
     (not used by the run) to count local errors; that time is excluded from
-    ``wall_time_s``."""
+    ``wall_time_s``.
+
+    Exactness safeguards: with ``verify_prompts`` a hash
+    match is only a lookup; REUSE_HASH also re-renders the factual prompt
+    and requires the strings and option ids to be equal (a mismatch is
+    counted in ``hash_collisions`` and the decision is computed).
+    ``reuse_audit`` (a rate in [0, 1]) selects reused decisions
+    deterministically; each is re-prepared on the counterfactual state and
+    re-scored, and differences from the factual record are counted
+    (``reuse_audit_*``; time excluded from wall time). ``trace`` records
+    per-tick digests of the decision records (by field), the transition
+    writes and the whole state in ``RunResult.trace``."""
     is_approx = getattr(policy, "approx", False)
     if is_approx and exact:
         raise ValueError(f"policy {policy.name!r} is approximate: call execute(..., exact=False)")
@@ -170,7 +185,8 @@ def execute(
     flog = factual.log if policy.needs_factual else None
 
     fingerprint = _fingerprint(workload) if debug else None
-    dirty_refs: set[TupleRef] = set()
+    dirty_state = IncrementalDirty(specs) if policy.reuse_clean else None
+    run_trace: dict[int, dict[str, str]] = {}
     changed_since: set[TupleRef] = set()  # keys changed in either run since dirty_refs was computed
 
     approx_state = policy.begin(t0, config.num_ticks) if is_approx else None
@@ -183,7 +199,8 @@ def execute(
             saved = persist.load(checkpoint)
             if saved["key"] == ckpt_key:
                 t_start, store, log, metrics = saved["t_next"], saved["store"], saved["log"], saved["metrics"]
-                dirty_refs, changed_since = saved["dirty_refs"], saved["changed_since"]
+                dirty_state, changed_since = saved["dirty_state"], saved["changed_since"]
+                run_trace = saved.get("trace", {})
                 approx_state = saved.get("approx_state", approx_state)
                 t_wall -= metrics.wall_time_s + metrics.checkpoint_time_s + metrics.audit_time_s  # keep accumulating across resumptions
 
@@ -194,14 +211,21 @@ def execute(
         view = store.view()
         counting = _CountingView(view)
 
+        fview = factual.store.view_at(t) if policy.needs_factual else None
         dirty = None
+        sched_cand: set[int] = set()
+        key_cand: set[DecisionKey] = set()
         if policy.reuse_clean:
             t_d = time.perf_counter()
-            metrics.dirty_checks += len(dirty_refs) + len(changed_since)
-            dirty_refs = advance(dirty_refs, changed_since, view, factual.store.view_at(t))
-            dirty = DirtySet(dirty_refs, specs)
+            metrics.dirty_checks += dirty_state.update(changed_since, view, fview)
+            dirty = dirty_state
             metrics.dirty_size_per_tick[t] = len(dirty)
+            t_c = time.perf_counter()
+            if dirty:
+                sched_cand, key_cand = flog.candidates(t, dirty.refs, dirty.dirty_partitions())
+            metrics.candidate_time_s += time.perf_counter() - t_c
             metrics.dirty_time_s += time.perf_counter() - t_d
+        audited: list[tuple[DecisionKey, DecisionRecord, ScoringRequest]] = []
 
         pending: list[tuple[DecisionKey, str, tuple[str, ...], ReadSet]] = []
         requests: list[ScoringRequest] = []
@@ -211,7 +235,7 @@ def execute(
         for agent in agents:
             # ---- schedule
             fsched = flog.schedule_reads(t, agent) if flog is not None else None
-            if dirty is not None and not dirty.intersects(fsched):
+            if dirty is not None and agent not in sched_cand:
                 slots = flog.slots_of(t, agent)
                 schedule_reads = fsched
                 metrics.schedule_reused += 1
@@ -230,11 +254,19 @@ def execute(
                 key = DecisionKey(t, agent, slot)
                 frec = flog.get(key) if flog is not None else None
                 # ---- REUSE_CLEAN: not even prepared
-                if dirty is not None and frec is not None and not dirty.intersects(frec.read_set):
+                if dirty is not None and frec is not None and key not in key_cand:
                     if debug:
                         _check_clean_reuse(workload, key, view, frec, backend.backend_id)
                     records[key] = replace(frec, origin=Origin.REUSED_CLEAN)
                     metrics.reused_clean += 1
+                    if reuse_audit and _sampled(reuse_audit, config.run_seed, key):
+                        t_au = time.perf_counter()
+                        req = workload.prepare(key, ContextReader(view))
+                        cprompt = render_prompt(req)
+                        if prompt_hash(backend.backend_id, cprompt, req.option_ids) != frec.prompt_hash:
+                            metrics.reuse_audit_prompt_mismatch += 1
+                        audited.append((key, frec, ScoringRequest(cprompt, labels_for(len(req.options)))))
+                        metrics.audit_time_s += time.perf_counter() - t_au
                     continue
                 # ---- prepare
                 reader = ContextReader(counting)
@@ -251,14 +283,32 @@ def execute(
                 read_set = slot_reads | schedule_reads
                 # ---- REUSE_HASH: same prompt, same scores and choice
                 if policy.reuse_hash and frec is not None and frec.prompt_hash == h:
-                    records[key] = replace(frec, read_set=read_set, origin=Origin.REUSED_HASH)
-                    metrics.reused_hash += 1
-                    continue
+                    same = True
+                    if verify_prompts:  # the hash is only an index: compare the prompts themselves
+                        t_v = time.perf_counter()
+                        freq = workload.prepare(key, ContextReader(fview))
+                        metrics.verify_prepare_calls += 1
+                        same = render_prompt(freq) == prompt and tuple(freq.option_ids) == tuple(request.option_ids) \
+                            and tuple(request.option_ids) == tuple(frec.option_ids)
+                        metrics.verify_time_s += time.perf_counter() - t_v
+                    if same:
+                        records[key] = replace(frec, read_set=read_set, origin=Origin.REUSED_HASH)
+                        metrics.reused_hash += 1
+                        if reuse_audit and _sampled(reuse_audit, config.run_seed, key):
+                            audited.append((key, frec, ScoringRequest(prompt, labels_for(len(request.options)))))
+                        continue
+                    metrics.hash_collisions += 1
                 # ---- COMPUTE
                 pending.append((key, h, request.option_ids, read_set))
                 requests.append(ScoringRequest(prompt, labels_for(len(request.options))))
                 computed_agents.add(agent)
         metrics.prepare_time_s += time.perf_counter() - t_prep
+        if audited:
+            t_au = time.perf_counter()
+            for (key, frec, _), res in zip(audited, backend.score([r for _, _, r in audited])):
+                metrics.reuse_audit_score_mismatch += int(tuple(res.logprobs) != tuple(frec.logprobs))
+            metrics.reuse_audited += len(audited)
+            metrics.audit_time_s += time.perf_counter() - t_au
 
         plan = None
         if is_approx and pending:
@@ -331,6 +381,8 @@ def execute(
         if policy.reuse_clean:
             changed_since = set(cf_changed) | set(factual.store.changed_at(t))
         metrics.state_reads += counting.reads
+        if trace:
+            run_trace[t] = _tick_trace([records[k] for k in sorted(records)], writes, store.view(), specs)
 
         if debug:
             now = _fingerprint(workload)
@@ -340,14 +392,36 @@ def execute(
             t_ck = time.perf_counter()
             metrics.wall_time_s = t_ck - t_wall - metrics.checkpoint_time_s - metrics.audit_time_s
             persist.save({"key": ckpt_key, "t_next": t + 1, "store": store, "log": log, "metrics": metrics,
-                          "dirty_refs": dirty_refs, "changed_since": changed_since,
-                          "approx_state": approx_state}, checkpoint)
+                          "dirty_state": dirty_state, "changed_since": changed_since,
+                          "approx_state": approx_state, "trace": run_trace}, checkpoint)
             metrics.checkpoint_time_s += time.perf_counter() - t_ck
 
     metrics.wall_time_s = time.perf_counter() - t_wall - metrics.checkpoint_time_s - metrics.audit_time_s
     if checkpoint is not None and os.path.exists(checkpoint):
         os.remove(checkpoint)
-    return RunResult(config, policy.name, store, log, metrics, interventions)
+    return RunResult(config, policy.name, store, log, metrics, interventions, run_trace)
+
+
+def _sampled(rate: float, run_seed: int, key: DecisionKey) -> bool:
+    """Deterministic sample of decisions for the reuse audit."""
+    h = canonical.digest(("audit", run_seed, key.tick, key.agent, key.slot), size=8)
+    return int.from_bytes(h, "big") < rate * 2**64
+
+
+def _tick_trace(records: list[DecisionRecord], writes: list[Write], view: StateView, specs) -> dict[str, str]:
+    """Digests of one tick, by category, for differential checks across engines."""
+    state = []
+    for table in sorted(specs):
+        state.append((table, sorted(((k, dict(r)) for k, r in view.scan(table)), key=lambda kr: canonical.encode(kr[0]))))
+    return {
+        "keys": canonical.hexdigest([(r.key.tick, r.key.agent, r.key.slot) for r in records]),
+        "prompt_hash": canonical.hexdigest([r.prompt_hash for r in records]),
+        "options": canonical.hexdigest([tuple(r.option_ids) for r in records]),
+        "logprobs": canonical.hexdigest([tuple(r.logprobs) for r in records]),
+        "choice": canonical.hexdigest([r.choice for r in records]),
+        "writes": _writes_digest(writes).hex(),
+        "state": canonical.hexdigest(state),
+    }
 
 
 def _checkpoint_key(workload, backend, config, policy, interventions, factual) -> str:

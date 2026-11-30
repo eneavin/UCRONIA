@@ -18,7 +18,7 @@ class RunMetrics:
     prepare_calls: int = 0     # context constructions (state reads + rendering)
     slots_calls: int = 0       # schedule evaluations (Workload.slots)
     state_reads: int = 0       # tuples touched by slots/prepare: point gets + rows returned by scans
-    dirty_checks: int = 0      # candidate keys compared by the dirty-set maintenance
+    dirty_checks: int = 0      # keys compared by the dirty-set maintenance (changed keys only)
     schedule_reused: int = 0   # agents whose factual slot list was reused (clean schedule)
     wall_time_s: float = 0.0
     backend_time_s: float = 0.0
@@ -34,7 +34,15 @@ class RunMetrics:
     approx_time_s: float = 0.0    # features, calibration bookkeeping, threshold choice (in wall time)
     audit_skipped: int = 0        # audit pass: skipped decisions re-scored (0 if no audit)
     audit_errors: int = 0         # audit pass: skipped decisions whose backend choice differs (local errors)
-    audit_time_s: float = 0.0     # audit pass; NOT included in wall_time_s
+    audit_time_s: float = 0.0     # audit passes (approximate and reuse audit); NOT included in wall_time_s
+    # exactness safeguards
+    verify_prepare_calls: int = 0 # factual prompts re-rendered to confirm a hash match (REUSE_HASH)
+    hash_collisions: int = 0      # hash equal but prompt or options differ: computed instead of reused
+    verify_time_s: float = 0.0    # of which in prepare_time_s
+    candidate_time_s: float = 0.0 # inverse-index lookup of the decisions whose read-set hits D (in dirty_time_s)
+    reuse_audited: int = 0        # reused decisions re-prepared and re-scored by the runtime audit
+    reuse_audit_prompt_mismatch: int = 0  # audited REUSE_CLEAN whose counterfactual prompt differs (Theorem 1 violated)
+    reuse_audit_score_mismatch: int = 0   # audited reuse whose re-score differs bitwise (backend not deterministic)
     dirty_size_per_tick: dict[int, int] = field(default_factory=dict)
     recomputed_agents_per_tick: dict[int, int] = field(default_factory=lambda: defaultdict(int))
 

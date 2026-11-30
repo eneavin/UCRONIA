@@ -1,0 +1,23 @@
+# Check slice 8: extended determinism check of the main campaign's
+# backend. 512 real prompts from all five workloads (N=100, 5 ticks) plus 128
+# adversarial ones (real prompts lengthened by 0-8 filler paragraphs, spanning
+# many padded-length buckets); chunks of 1, 3, 8, 13 and 64 requests, natural
+# order and 2 shuffles each, against the one-at-a-time reference.
+backend: 7B on a V100S, fixed-shape batching 8x64 (best measured throughput); float16.
+backend:
+  kind: hf
+  model: Qwen/Qwen2.5-7B-Instruct
+  device: cuda
+  dtype: float16
+  batch_size: 8
+  fixed_shapes: true
+  pad_multiple: 64
+determinism_check:
+  batch_sizes: [1, 3, 8, 13, 64]
+  num_prompts: 512
+  shuffles: 2
+  workloads: [hello, commute, opinion, market, memory]
+  num_agents: 100
+  ticks: 5
+  seed: 0
+  adversarial: {count: 128, max_filler: 8}

@@ -43,7 +43,7 @@ def check_all(w, fact, delta):
         assert sum(r.origin == Origin.REUSED_CLEAN for r in got.log) == m.reused_clean
         assert m.early_cutoff <= m.computed and m.prepare_calls >= m.computed
         out[pol] = got
-    # Q1: with fixed noise prompt_cache and ucronia make exactly the same backend calls
+    # with fixed noise prompt_cache and ucronia make exactly the same backend calls
     assert out["prompt_cache"].metrics.computed == out["ucronia"].metrics.computed
     assert out["ucronia"].metrics.prepare_calls <= out["prompt_cache"].metrics.prepare_calls
     return ref, out

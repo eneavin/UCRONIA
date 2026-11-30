@@ -1,5 +1,5 @@
-# M4 small-scale campaign on CPU with the mock backend (all four experiments).
-name: m4_mock
+# Small-scale campaign on CPU with the mock backend (all four experiments).
+name: cpu_mock
 backend: {kind: mock, temperature: 0.5}
 run:
   num_ticks: 10

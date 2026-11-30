@@ -1,6 +1,14 @@
-# M6 slice 1: every workload at N=100, exact engines.
-# Generated with configs/m6_matrix.yaml; all slices share name m6.
-name: m6
+# Check slice 9: whole-trajectory differential check at
+# N=300. For each workload, 2 seeds x 10 interventions (the first 3 are those of the
+# main campaign), full re-run vs ucronia with per-tick digests (decision records by field,
+# transition writes, whole state); the full re-run also re-checks backend
+# determinism (decisions with unchanged prompts, scored in new batch
+# compositions). ucronia runs with prompt verification and a 5% reuse audit.
+# Factual runs are those of the main campaign (same backend, workloads, seeds, ticks).
+name: checks
+factual_from: main
+trace: true
+reuse_audit: 0.05
 backend:
   kind: hf
   model: Qwen/Qwen2.5-7B-Instruct
@@ -19,7 +27,7 @@ workloads:
     params: {}
     query: left_share_final
     sizes: &id001
-    - 100
+    - 300
   commute:
     params:
       grid: 6
@@ -46,12 +54,10 @@ workloads:
     query: visits_first_place
     sizes: *id001
 interventions:
-  per_run: 3
+  per_run: 10
   tick: 3
 policies:
 - full
-- fork
-- prompt_cache
 - ucronia
 debug: false
 checkpoint_every_tick: true
