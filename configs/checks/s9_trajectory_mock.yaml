@@ -1,0 +1,22 @@
+# CPU counterpart of s9_trajectory.yaml: the same
+# whole-trajectory differential check at campaign scale with the deterministic
+# mock backend. It checks the engine (Theorem 1's construction: dirty set,
+# read-set reuse, hash reuse, transitions) independently of the GPU; backend
+# determinism is checked separately on the GPU (s8, rescore_check).
+name: checks_mock
+trace: true
+reuse_audit: 0.05
+backend: {kind: mock, temperature: 0.5}
+run:
+  num_ticks: 10
+  seeds: [0, 1]
+workloads:
+  hello:   {params: {}, query: left_share_final, sizes: [300]}
+  commute: {params: {grid: 6, routes_per_agent: 4, slots: 2}, query: mean_time, sizes: [300]}
+  opinion: {params: {graph: small_world, k: 6, p_rewire: 0.1, feed_size: 5}, query: mean_stance, sizes: [300]}
+  market:  {params: {}, query: final_price, sizes: [300]}
+  memory_m50: {workload: memory, params: {memory_size: 50}, query: visits_first_place, sizes: [300]}
+interventions: {per_run: 10, tick: 3}
+policies: [full, fork, prompt_cache, ucronia]
+debug: false
+checkpoint_every_tick: false

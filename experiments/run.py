@@ -289,7 +289,8 @@ class Runner:
                     row["ticks_compared"] = len(ticks)
                     for f in TRACE_FIELDS:
                         row[f"mismatch_{f}"] = sum(r["trace"][t][f] != ref["trace"][t][f] for t in ticks)
-                    row["decisions_compared"] = r["metrics"]["decisions_total"]
+                    # decisions of the compared ticks (t >= t0; earlier ticks are copied from F)
+                    row["decisions_compared"] = sum(int(r["decisions_per_tick"][t]) for t in ticks)
                 for k in ("reuse_audited", "reuse_audit_prompt_mismatch", "reuse_audit_score_mismatch",
                           "hash_collisions", "verify_prepare_calls"):
                     row[k] = r["metrics"].get(k, 0)
